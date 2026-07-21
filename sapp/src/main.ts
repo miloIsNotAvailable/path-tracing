@@ -56,6 +56,8 @@ struct SDFResult {
   float matID;
 };
 
+
+
 float hash(float seed)
 {
     return fract(sin(seed)*43758.5453 );
@@ -73,10 +75,48 @@ float rand() {
     return fract(sin(gl_FragCoord.x * 12.9898 + gl_FragCoord.y * 78.233) * 43758.5453);
 }
 
+vec2 R2(int n)
+{
+    const float g = 1.324717957244746;
+    const float a1 = 1.0/g;
+    const float a2 = 1.0/(g*g);
+
+    return fract(vec2(0.5) + float(n)*vec2(a1,a2));
+}
+
+float rand(inout float state)
+{
+    state = fract(state * 43758.5453123 + 0.61803398875);
+    return fract(sin(state) * 43758.5453);
+}
+
 float random (vec2 st) {
     return fract(sin(dot(st.xy,
                          vec2(12.9898,78.233)))*
         43758.5453123);
+}
+
+float hash11(float p)
+{
+    p = fract(p * 0.1031);
+    p *= p + 33.33;
+    p *= p + p;
+    return fract(p);
+}
+
+float hash21(vec2 p)
+{
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+}
+
+vec2 hash22(vec2 p)
+{
+    vec3 p3 = fract(vec3(p.xyx) * vec3(.1031,.1030,.0973));
+    p3 += dot(p3,p3.yzx+33.33);
+
+    return fract((p3.xx+p3.yz)*p3.zy);
 }
 
 float sdPlane( vec3 p, vec3 n, float h )
@@ -233,18 +273,18 @@ float qlength2( in vec4 q )
 float mandelbrot( vec3 p ) {
     
     
-    float theta =0.100;
+    float theta =0.00;
     mat3 rotY = mat3( cos( theta ), 0., sin(theta), 
                       0., 1., 0.,
                      -sin(theta), 0., cos(theta)
                     );
-    float theta2 = -1.1;
+    float theta2 = -0.3;
     mat3 rotX = mat3( 1., 0., 0., 
                       0., cos(theta2), -sin(theta2),
                      0., sin(theta2), cos(theta2)
                     );
     
-    float theta3 = -.656;
+    float theta3 = -.0;
     mat3 rotZ = mat3( cos(theta3), -sin(theta3), 0.,
                       sin(theta3), cos(theta3), 0.,
                      0., 0., 1.
@@ -261,7 +301,7 @@ float mandelbrot( vec3 p ) {
     float r2 = 0.;
     for( int i = 0; i < 100; i ++ ) {
         
-        z_n.yx = -z_n.xy;
+        // z_n.yx = -z_n.xy;
         z_n.zy = -z_n.yz;
         
         
@@ -270,6 +310,7 @@ float mandelbrot( vec3 p ) {
         }
         
         dz = 2. * qmul( z_n, dz ) + vec4( 1., 1., 1., 1. );
+        dz.zy = -dz.yz;
 		// dz = 2. * length( abs(z_n) ) * (dz) + 1.;
         
 		z_n = qsqr(z_n) + c;
@@ -302,6 +343,10 @@ float mandelbrot( vec3 p ) {
     
  }
 
+float radius = .2;
+vec3 lightPos = (vec3(0., 4.2, 1.) );
+vec3 Le = vec3( 1. ) * 95.;
+
 SDFResult sceneSDF( vec3 p ) {
     // float theta =.3;
     // mat3 rotY = mat3( cos( theta ), 0., sin(theta), 
@@ -313,32 +358,79 @@ SDFResult sceneSDF( vec3 p ) {
     // return SDFResult(length( p ) - .7, vec3(1., 0., 0.), 1.);
     // === Objects inside the room ===
     // SDFResult obj1 = SDFResult(length(p - vec3(-1., -.2, 4.)) - 0.7, vec3(0.0), 2.); // red sphere
-    SDFResult obj1 = SDFResult(length(p - vec3(0.1, .9, 6.)) - 0.7, vec3(0.0), 2.); // red sphere
-    SDFResult obj2 = SDFResult(sdBox(rotY(p, 0.3) + vec3(-1.5, -.2, -1.), vec3(0.7, 1.2, .7)), vec3(1., 1., 1.), 1.); // green box
+    // SDFResult obj1 = SDFResult(length(p - vec3(0.1, .9, 6.)) - 0.7, vec3(0.0), 2.); // red sphere
+    // SDFResult obj2 = SDFResult(sdBox(rotY(p, 0.3) + vec3(-1.5, -.2, -1.), vec3(0.7, 1.2, .7)), vec3(1., 1., 1.), 1.); // green box
     // SDFResult obj3 = SDFResult(length(p + vec3(0.2, -0., 0.)) - 0.7, vec3(0.), 3.); // red sphere
-    SDFResult obj3 = SDFResult(length(p + vec3(-1.7, -2.2, -.3)) - 0.6, vec3(0.), 3.); // red sphere
-    SDFResult obj4 = SDFResult(sdBox( p + vec3(0., -2.9, -2.), vec3( .75, 0.01, .75 ) ),  vec3(1., .8, .6) , 4.); 
+    // SDFResult obj3 = SDFResult(length(p + vec3(-1.7, -2.2, -.3)) - 0.6, vec3(0.), 3.); // red sphere
+    // SDFResult obj4 = SDFResult(sdBox( p + vec3(0., -2.9, -2.), vec3( .75, 0.01, .75 ) ),  vec3(1., .8, .6) , 4.); 
     // SDFResult obj4 = SDFResult(length( p + vec3(1.1, -3., -13.) )-1.,  vec3(1., .8, .6) , 4.); 
-    SDFResult obj5 = SDFResult(mandelbulb( .6*rotY(p, 0.3) + vec3(-0.4, -.6, -1.) ) ,  vec3(1., 0.8, 0.8), 1.); 
+    // SDFResult obj5 = SDFResult(mandelbulb( .6*rotY(p, 0.3) + vec3(-0.4, -.6, -1.) ) ,  vec3(1., 0.8, 0.8), 1.); 
     // SDFResult obj5 = SDFResult(menger( .6*rotY(p, 0.3) + vec3(-0.4, -.45, -1.) ).x ,  vec3(1., 0.1, 0.1), 1.); 
 
-    // SDFResult obj6 = SDFResult(mandelbrot( rotY(.6*p, -0.4) + vec3(-0.3, -.45, -1.) ) ,  vec3(1., 0.0, 0.), 1.); 
+    SDFResult obj6 = SDFResult(mandelbrot( rotY(.7*p, -0.) + vec3(-0.3, -1., -1.) ) ,  vec3(1.), 1.); 
+    
+    SDFResult obj1 = SDFResult(
+        sdBox(
+            rotY(p + vec3(0.9, -0.2, -0.6), 0.30),
+            vec3(0.45, 0.9, 0.45)
+        ),
+        vec3(1.0),
+        1.
+    );
+
+    SDFResult obj2 = SDFResult(
+        sdBox(
+            rotY(p + vec3(-0.8, -0.55, 0.7), -0.28),
+            vec3(.45)
+        ),
+        vec3(1.0),
+        1.
+    );
+    
+    SDFResult light = SDFResult(
+        length(p - lightPos) - (radius-EPSILON),
+        Le,
+        4.
+    );
     
     // === Walls and floor ===
-    SDFResult floor    = SDFResult(sdBox(p + vec3(0., 1, 0.), vec3(5., 0.1, 5.)), vec3(1., 1., 1.), 1.); // white floor
-    SDFResult ceil     = SDFResult(sdBox(p + vec3(0., -3., 0.), vec3(5., 0.1, 5.)), vec3(1., 1., 1.), 1.); // white floor
-    SDFResult backWall = SDFResult(sdBox(p + vec3(0., 0.,2.5), vec3(5., 5., 0.1)), vec3(1., 1., 1.), 1.); // white back
-    // SDFResult lWall    = SDFResult(sdBox(rotY(p, PI/2.) + vec3(0., 0.,-2.5), vec3(5., 5., 0.01)), vec3(1., 0., 0.), 1.); // white back
-    SDFResult frontWall = SDFResult(sdBox(p + vec3(0., 0., -5.011), vec3(5., 5., 0.1)), vec3(1., 1., 1.), 1.); // white back
-    SDFResult leftWall = SDFResult(sdBox(p + vec3(2.5, 0., -.5), vec3(0.01, 5., 5.)), vec3(1., 0.1, 0.1), 1.); // red left
-    // SDFResult rightWall= SDFResult(sdBox(p + vec3(-2.5, 0., 0.), vec3(0.01, 5., 5.)), vec3(0.140,0.680,0.312), 1.); // green right
-    SDFResult rightWall= SDFResult(sdBox(p + vec3(-2.5, 0., -0.5), vec3(0.1, 5., 5.)), vec3(0.1, 0.1, 1.), 1.); // green right
-    
-    // === Combine all ===
-    SDFResult res = obj5;
-    if (obj1.d < res.d) res = obj1;
-    if (obj3.d < res.d) res = obj3;
-    if (obj4.d < res.d) res = obj4;
+    SDFResult floor = SDFResult(
+        sdBox(p + vec3(0.,1.,0.), vec3(5.,0.05,5.)),
+        vec3(1.0),
+        1.
+    );
+
+    // ceiling (y = 3)
+    SDFResult ceil = SDFResult(
+        sdBox(p + vec3(0.,-5.3,0.), vec3(5.,0.05,5.)),
+        vec3(1.0),
+        1.
+    );
+        
+    SDFResult backWall = SDFResult(
+        sdBox(p + vec3(0.,0.,5.), vec3(5.,5.3,0.05)),
+        vec3(1.0),
+        1.
+    );
+
+    // left wall
+    SDFResult leftWall = SDFResult(
+        sdBox(p + vec3(5.,0.,0.), vec3(0.05,5.3,5.)),
+        vec3(1.0, 0., 0.),
+        1.
+    );
+
+    // right wall
+    SDFResult rightWall = SDFResult(
+        sdBox(p + vec3(-5.,0.,0.), vec3(0.05,5.3,5.)),
+        vec3(0., 0.0, 1.),
+        1.
+    );
+
+    SDFResult res = obj6;
+    // if (obj7.d < res.d) res = obj7;
+    // if (light.d < res.d) res = light;
+    // if (obj4.d < res.d) res = obj4;
     
     if (floor.d < res.d) res = floor;
     if (ceil.d < res.d) res = ceil;
@@ -366,7 +458,7 @@ SDFResult march( float start, float end, vec3 eye, vec3 viewRayDirection ) {
           return SDFResult( -1., dist.color, dist.matID );
       }
   }
-  return SDFResult( end, vec3( 0. ), 1. );
+  return SDFResult( -1., vec3( 0. ), 1. );
 }
 
 vec3 rayDirection(float fieldOfView, vec2 size, vec2 fragCoord) {
@@ -446,9 +538,9 @@ vec3 CookTorrance(vec3 materialDiffuseColor,
 	return materialDiffuseColor * lightColor * NdotL + lightColor * materialSpecularColor * Rs;
 }
 
-vec3 RandomUnitVectorInHemisphereOf(vec3 normal, float sa) {
-    float r1 = random( gl_FragCoord.xy/resolution.xy + hash( sa ) );
-    float r2 = random( gl_FragCoord.xy/resolution.xy + hash( sa ) );
+vec3 RandomUnitVectorInHemisphereOf(vec3 normal, vec2 r) {
+    float r1 = r.x;
+    float r2 = r.y;
     
     // Convert to polar coordinates
     float phi = 2.0 * PI * r1;
@@ -498,24 +590,24 @@ float shadow( in vec3 ro, in vec3 rd)
     return clamp( t, 0., 1. );
 }
 
-vec3 rendererCalculateColor( vec3 ro, vec3 rd, float sa, float frame, vec3 eye )
+float PowerHeuristic( float nf, float fPdf, float ng, float gPdf ) {
+    float f = nf * fPdf;
+    float g = ng * gPdf;
+    return ( f * f ) / ( f * f + g * g );
+}
+
+vec3 rendererCalculateColor( vec3 ro, vec3 rd,float sa, float frame, vec3 eye )
 {
-    vec3 col = vec3(0.0);            // Final output color
-    vec3 throughput = vec3(1.);     // Energy multiplier along the path
-    const int maxBounces = 7;
-    // vec3 lightDir = normalize(vec3(0.4, 0.5, 0.8));  // light direction
-    // vec3 lightDir = normalize(vec3(0., 1.8, 1.4) );  // light direction
-    // vec3 lightCol = vec3(0.800,0.732,0.709);
-    vec3 lightCol = vec3(1.000,0.853,0.613) ;
-    // vec3 lightPos = (vec3(2.6, .8, 3.4) );  
-    vec3 lightPos = (vec3(0.513,1.071,0.498) );  
+    vec3 col = vec3(0.0);          
+    vec3 throughput = vec3(1.);
+    const int maxBounces = 7;  
     
     for (int i = 0; i < maxBounces; i++) {
         rd = normalize(rd);
         SDFResult hit = march(EPSILON, 128.000, ro, rd);
         if (hit.d < 0.) {
-            if( i==0 ) return mix( 0.1*vec3(0.8,0.9,1.0), vec3(0.6, 0.8, 0.9), smoothstep(0.05,0.1,rd.y) );
-            else col+=vec3(0.2, 0.5, 0.9);
+            // if( i==0 ) return mix( 0.1*vec3(0.8,0.9,1.0), vec3(0.6, 0.8, 0.9), smoothstep(0.05,0.1,rd.y) );
+            col+=vec3(0.);
             break;
             
         }
@@ -529,170 +621,196 @@ vec3 rendererCalculateColor( vec3 ro, vec3 rd, float sa, float frame, vec3 eye )
                 return vec3(0., 1., 0.);
             }
         }
-
+        // if (hit.matID == 4.) {
+        //     col += throughput * Le;
+        //     return col;
+        // }
         vec3 pos = ro + rd * (hit.d);
         vec3 nor = estimateNormal(pos);
+            
+        bool frontFace = dot( rd, nor ) > 0.;
+    
+        if( frontFace ) nor=-nor;
+            
         // if(length(nor) < 1e-5) return vec3(0., 1., 0.);
-
-         vec3  point = 100.*lightPos + 500.0*RandomUnitVectorInHemisphereOf( nor, hash(sa) );
-         vec3  liray = normalize( point - pos );
+        float seed = sa + float(i) * 17.0 + frame * 1000.0;
         
-                    // actual position of the light
-        vec3 lightDir = normalize(lightPos - pos);        // direction to the light
-        float distToLight = length(point - pos);       // optional, for attenuation or shadows11
+        vec2 z = hash22(gl_FragCoord.xy + vec2(seed * 78.4, seed *  25.5 ));
+        // float z1 = rand(sa);
+        // float z2 = rand(sa)
         
-        if( hit.matID == 1. ) {
+        float rndTheta = z.x * 2. * float(PI);
+        float rndZ = z.y * 2. - 1.;
+        float rndX = sqrt( 1. - rndZ * rndZ ) * cos( rndTheta );
+        float rndY = sqrt( 1. - rndZ * rndZ ) * sin( rndTheta );
+        
+        vec3 rndPoint = lightPos + radius * vec3( rndX, rndY, rndZ );
+        vec3 normal = normalize( rndPoint - lightPos );
+
+        vec3 lDir = rndPoint - pos;
+        vec3 liray = normalize( lDir );
+        float dist2 = dot( lDir, lDir );
+
+        vec3 albedo = hit.color / PI;
+
+        SDFResult shadow = march( EPSILON, sqrt(dist2)-EPSILON, pos + nor * EPSILON, liray );
+        bool occluded =shadow.d > 0.0 &&
+shadow.d < sqrt(dist2) - EPSILON;
+
+        // if( occluded ) continue;
             
-            // vec3 direct = CookTorrance(
-            //     hit.color, vec3(1.0),
-            //     nor, liray,
-            //     -rd,
-            //     lightCol,
-            //     0.7, .5
-            // );
-            vec3 direct = hit.color / PI;;
+        float cosThetaL = max(dot(normal, -liray), 0.);
+        if( cosThetaL <= 0.0 ) continue;
 
-             // sample sky
-             {
-                vec3 skyDir = 1000. * cosineDirection(hash(sa), nor);
-                vec3 skyCol = vec3(1.0); // or your sky model
-                float cosTheta = max(dot(nor, skyDir), 0.0);
-                float pdf = cosTheta / PI;
-                vec3 brdf = hit.color / PI;
+        float cosTheta = max(dot(nor, liray), 0.);
+        if (cosTheta <= 0.) continue;
 
-                 vec3 l = normalize( skyDir-pos );
+        float pdf_area = 1. / (4. * PI * radius * radius);
+        float pdf_omega = pdf_area * dist2 / cosThetaL;
+        vec3 Li = (1. - float(occluded)) * Le * cosThetaL / pdf_omega;
 
+        float pdf = cosTheta / PI; 
 
-                // Add to result
-                direct +=  skyCol * brdf * shadow( pos+nor*0.001, skyDir );
-             }
-            
-            float NdotL = max(dot(nor, liray), 0.0);
-            
-            col += throughput * direct * NdotL * shadow(pos, liray); 
-            
-            // vec3 bounceDir = (cosineDirection( hash(sa), nor ));
-            vec3 bounceDir = RandomUnitVectorInHemisphereOf( nor, hash(sa) );
-            float cosTheta = max(dot(nor, bounceDir), 0.0);
-            float pdf = 1.0 / (2.0 * PI);  // for uniform hemisphere sampling
-            // float pdf = max(dot(nor, bounceDir), 0.0) / PI;
+        // col += Li * throughput * albedo * cosTheta;
+        col += PowerHeuristic( 1., pdf_omega, 1., pdf ) * throughput * albedo * Li * cosTheta;
 
-            // float pdf = dot(nor, bounceDir) / PI;
-            vec3 brdf = hit.color / PI;
+        vec3 bounceDir = RandomUnitVectorInHemisphereOf( nor, 
+                                                         hash22( 
+                                                            gl_FragCoord.xy + vec2(seed * 56.6, seed * 89.3) 
+                                                         ) 
+                                                       );
+        SDFResult aHit = march( EPSILON, 128., pos + nor * EPSILON, bounceDir );
+        bool aShadow = aHit.matID == 4.;
 
-            // vec3 brdf = CookTorrance(
-            //     hit.color, vec3(1.0),
-            //     nor, bounceDir,
-            //     -rd, lightCol,
-            //     0.7, 0.5
-            // );
+        // if( cosTheta <= 0. ) continue;
 
-            throughput *= brdf * cosTheta / pdf;
-            throughput = clamp(throughput, 0.0, 1.0);
-            
-            rd = bounceDir; 
-            ro = pos + nor * EPSILON;
+        if( aShadow ) {
+            vec3 lightPoint = pos + bounceDir * aHit.d;
 
-            
-        } else if( hit.matID==2. ) {
-            float ior = 1.5;
-            float F0 = pow((1.0 - ior) / (1.0 + ior), 2.0);
+            vec3 lightNormal = normalize(lightPoint - lightPos);
+            float lightDist2 = dot(lightPoint - pos, lightPoint - pos);
 
-            float n1 = 1.;
-            float n2 = 1.5;
+            cosTheta = max(dot(nor, bounceDir), 0.0);
+            pdf = cosTheta / (PI);
 
-            float cos_theta =dot(-rd, nor);
+            if( cosTheta <= 0. ) continue;
 
-            if (cos_theta < 0.) {
-                // Swap the indices of refraction for exiting the medium
-                // vec3 nor_ = -nor;
-                nor = -nor;
-                cos_theta =dot(-rd, nor);
-                // float temp = n1;
-                n1 = n2;
-                // n2 = temp;
-                // break;
+            cosThetaL = max(dot(lightNormal, -bounceDir),0.0);
+            pdf_omega = pdf_area * lightDist2 / cosThetaL; 
 
-            }
-
-            float eta = n1 / n2;
-            float k = 1.0 - eta * eta * (1.0 - cos_theta * cos_theta);
-
-            float reflect_prob, R0;
-            vec3 reflect_dir, refract_dir;
-
-
-            if (k < 0.0) {
-                reflect_prob = 1.0;
-                // refract_dir = vec3(.0);
-                reflect_dir = normalize(reflect(rd, nor));
-
-            } else {
-                refract_dir = refract( rd, nor, eta );
-                R0 = ((n1 - n2) / (n1 + n2)) * ((n1 - n2) / (n1 + n2));
-                reflect_prob = R0 + (1.0 - R0) * pow(1.0 - cos_theta, 5.0);
-                reflect_dir = normalize(reflect(rd, nor));
-            }
-
-            vec3 direct = CookTorrance(
-                hit.color, vec3(1.0),
-                nor, lightDir,
-                -rd,
-                lightCol,
-                0.04, 0.06
-            );
-            
-            float NdotL = max(dot(nor, lightDir), 0.0);
-            col += throughput * direct * NdotL; 
-            
-            if (hash(sa) <reflect_prob) {
-                rd = reflect_dir ;
-                ro = pos + nor * EPSILON ;
-                throughput *= vec3(0.9, 0.95, 1.0);
-            } else {
-                rd = refract_dir;
-                ro =  pos +  refract_dir ;
-                throughput *= vec3(0.9, 0.95, 1.0);
-            }
-            
-        } else if( hit.matID==3. ) {
-            // if (dot(rd, nor) > 0.0) nor = -nor;
-            vec3 direct = CookTorrance(
-                hit.color, vec3(1.0),
-                nor, lightDir,
-                -rd,
-                lightCol,
-                0.8, 0.06
-            );
-            float NdotL = max(dot(nor, lightDir), 0.0);
-            col += throughput * direct * NdotL;
-            
-            vec3 reflect_dir = reflect(rd, nor);
-            
-            rd = reflect_dir;
-            ro = pos+nor * EPSILON ;
-
-            
-        } else if(hit.matID==4.) {
-            throughput *= vec3(1.0, 0.75, 0.55) * 15.0;
-            col += throughput;
-                // col = col / (col + vec3(1.0));
-    // col = pow(col, vec3(1.0 / 2.2));
-            break;
-        } else if(hit.matID <= 0.) {
-                        vec3 skyCol =vec3(10.); // or vec3(0.7, 0.9, 1.0) for a simple gradient
-            if (i == 0) {
-                return skyCol;
-            } else {
-                col += throughput * skyCol;
-                break;
-            }
+            if( cosThetaL <= 0. ) continue;
+            col += PowerHeuristic( 1., pdf, 1., pdf_omega ) * throughput * albedo * cosTheta * Le / pdf;
         }
+        // col *= throughput;
+
+        throughput *= albedo * cosTheta / pdf;
+
+        rd = bounceDir; 
+        ro = pos + nor * EPSILON;
+
+        // else if (hit.matID == 4.) {
+        //     col += throughput * Le;
+        //     return col;
+        // }
+//         else if( hit.matID==2. ) {
+//             float ior = 1.5;
+//             float F0 = pow((1.0 - ior) / (1.0 + ior), 2.0);
+
+//             float n1 = 1.;
+//             float n2 = 1.5;
+
+//             float cos_theta =dot(-rd, nor);
+
+//             if (cos_theta < 0.) {
+//                 // Swap the indices of refraction for exiting the medium
+//                 // vec3 nor_ = -nor;
+//                 nor = -nor;
+//                 cos_theta =dot(-rd, nor);
+//                 // float temp = n1;
+//                 n1 = n2;
+//                 // n2 = temp;
+//                 // break;
+
+//             }
+
+//             float eta = n1 / n2;
+//             float k = 1.0 - eta * eta * (1.0 - cos_theta * cos_theta);
+
+//             float reflect_prob, R0;
+//             vec3 reflect_dir, refract_dir;
+
+
+//             if (k < 0.0) {
+//                 reflect_prob = 1.0;
+//                 // refract_dir = vec3(.0);
+//                 reflect_dir = normalize(reflect(rd, nor));
+
+//             } else {
+//                 refract_dir = refract( rd, nor, eta );
+//                 R0 = ((n1 - n2) / (n1 + n2)) * ((n1 - n2) / (n1 + n2));
+//                 reflect_prob = R0 + (1.0 - R0) * pow(1.0 - cos_theta, 5.0);
+//                 reflect_dir = normalize(reflect(rd, nor));
+//             }
+
+//             vec3 direct = CookTorrance(
+//                 hit.color, vec3(1.0),
+//                 nor, lightDir,
+//                 -rd,
+//                 lightCol,
+//                 0.04, 0.06
+//             );
+            
+//             float NdotL = max(dot(nor, lightDir), 0.0);
+//             col += throughput * direct * NdotL; 
+            
+//             if (hash(sa) <reflect_prob) {
+//                 rd = reflect_dir ;
+//                 ro = pos + nor * EPSILON ;
+//                 throughput *= vec3(0.9, 0.95, 1.0);
+//             } else {
+//                 rd = refract_dir;
+//                 ro =  pos +  refract_dir ;
+//                 throughput *= vec3(0.9, 0.95, 1.0);
+//             }
+            
+//         } else if( hit.matID==3. ) {
+//             // if (dot(rd, nor) > 0.0) nor = -nor;
+//             vec3 direct = CookTorrance(
+//                 hit.color, vec3(1.0),
+//                 nor, lightDir,
+//                 -rd,
+//                 lightCol,
+//                 0.8, 0.06
+//             );
+//             float NdotL = max(dot(nor, lightDir), 0.0);
+//             col += throughput * direct * NdotL;
+            
+//             vec3 reflect_dir = reflect(rd, nor);
+            
+//             rd = reflect_dir;
+//             ro = pos+nor * EPSILON ;
+
+            
+//         } else if(hit.matID==4.) {
+//             throughput *= vec3(1.0, 0.75, 0.55) * 15.0;
+//             col += throughput;
+//                 // col = col / (col + vec3(1.0));
+//     // col = pow(col, vec3(1.0 / 2.2));
+//             break;
+//         } else if(hit.matID <= 0.) {
+//                         vec3 skyCol =vec3(10.); // or vec3(0.7, 0.9, 1.0) for a simple gradient
+//             if (i == 0) {
+//                 return skyCol;
+//             } else {
+//                 col += throughput * skyCol;
+//                 break;
+//             }
+//         }
         
 
     }
-    col = col / (col + vec3(1.0));
-    col = pow(col, vec3(1.0 / 2.2));
+    // col = col / (col + vec3(1.0));
+    // col = pow(col, vec3(1.0 / 2.2));
     return col;
 }
 
@@ -701,7 +819,7 @@ struct Lens {
     vec3 dir;
 };
 
-Lens thinLensRay( float apertureSize, vec2 st, vec3 eye, vec3 center, float h ) {
+Lens thinLensRay( float apertureSize, vec2 st, vec3 eye, vec3 center, float frame, float seed ) {
     
     // vec2 st = gl_FragCoord.xy / u_resolution.xy;
     // st -= .5;
@@ -715,8 +833,13 @@ Lens thinLensRay( float apertureSize, vec2 st, vec3 eye, vec3 center, float h ) 
     vec3 right = normalize(cross(center - eye, worldUp ));
     vec3 up = normalize(cross(center - eye, right));
     
-    float r = hash(h*37.)*apertureSize;
-    float a = hash(h*86.) * (2. * PI);
+    // float r1 = rand( seed );
+    // float theta = rand( seed );
+    
+    vec2 z = hash22(gl_FragCoord.xy + vec2(seed * 28.4, seed *  29.5 ));
+
+    float r = z.x*apertureSize;
+    float a = z.y * (2. * PI);
     vec2 rndPointOnAperture = vec2(r * cos(a), r * sin(a));
     
     vec3 rndAperturePointWrld = center + rndPointOnAperture.x * right + rndPointOnAperture.y * up;
@@ -739,17 +862,16 @@ void main() {
     st -= .5;
     vec3 eye = vec3(-0., 1.5, 0.);
     // vec3 center = vec3(-1.6, -.8, 1.);
-	vec3 center = vec3(-0.0,2.,5.50);
+	vec3 center = vec3(-0.0,2.,7.50);
 
     vec3 viewDir = rayDirection(5., resolution / 6., gl_FragCoord.xy);
-    // vec3 eye = vec3(0., 2.1, 20.);
+    // vec3 eye = vec3(2.2, 2.1, 20.);
 
     mat4 view = viewMatrix(eye, vec3(-1.6, -.8, 4.), vec3(0., 0.1, 0.));
     
     // vec3 worldDir = (view * vec4(viewDir, 0.0)).xyz;
 
-    Lens worldDir = thinLensRay( .2, st, eye, center, hash(frame));
-
+    
     vec3 c = vec3(0.);
     const float steps = 1.;
     // for( int i = 0; i < int( steps ); i ++ ) {
@@ -760,8 +882,12 @@ void main() {
     
     vec4 previousColor = texture(uTexCoord, gl_FragCoord.xy / resolution);
     vec3 accumulatedColor = previousColor.xyz;
-
-    float sa =  random( st + hash(frame)  );
+    
+    vec2 seed = gl_FragCoord.xy + vec2(frame * 37.6, frame * 94.5);
+    float sa = hash11((frame * .33 + .5)/steps);
+    // float sa =  random( st + hash(frame)  );
+    
+    Lens worldDir = thinLensRay( .0, st, eye, center, frame, sa);
     vec3 currentColor = rendererCalculateColor( worldDir.point, worldDir.dir, sa, float(frame), eye );;
 
     vec3 blendedColor = (accumulatedColor * float(frame - 1.) + currentColor) / float(frame);
@@ -787,19 +913,23 @@ const texLoc = gl.getUniformLocation(program, 'uTexCoord');
 
 const pass_texLoc = gl.getUniformLocation(pass, 'uTexCoord');
 const pass_resLoc = gl.getUniformLocation(pass, 'resolution');
-
+const pass_positionLoc = gl.getAttribLocation(pass, 'aPosition');
 
 const w = 1600 
 const h = 1600
+let maxf = 256
+let n_tiles = 9 * 9 // sqrt must be an integer
 
 canvas.width = w;
 canvas.height = h;
 
-let n_tiles = 26*26 // sqrt must be an integer
 
 let tiles = (new Array( n_tiles ).fill( 0 )
-).map( ( _, i ) => {
-      
+).fill(0)
+.map((_, i) => i)
+// .filter(i => i >= 35837 && i < 35838)
+.map(i => {
+
   const width = 1;
   const height = 1;
 
@@ -823,52 +953,71 @@ let tiles = (new Array( n_tiles ).fill( 0 )
 
 const positionBuffer = gl.createBuffer();
 gl.bindBuffer(gl.ARRAY_BUFFER, positionBuffer);
+gl.enableVertexAttribArray(positionLoc);
+gl.vertexAttribPointer(positionLoc, 2, gl.FLOAT, false, 0, 0);
 
 gl.getExtension('EXT_color_buffer_float');
 
+let framebuffer1 = createFramebuffer(1, gl, w, h, [0, 0, 0, 1 ]);
+let framebuffer2 = createFramebuffer(2, gl, w, h/1., [0, 0, 0, 1]);
 let framebuffer3 = createFramebuffer(3, gl, w, h, [0, 0, 0, 0 ]);
+
+const tileBuffer = gl.createBuffer();
+const fullBuffer = gl.createBuffer();
+
+gl.bindBuffer( gl.ARRAY_BUFFER, fullBuffer );
+const coeff = 1.;
+const xoff = 0
+const yoff = 0
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
+    // Front face
+    1.-coeff + xoff, 1.-coeff + yoff,
+    coeff + xoff, 1.-coeff + yoff,
+    1.-coeff + xoff,  coeff + yoff,
+    1.-coeff + xoff,  coeff + yoff,
+    coeff + xoff, 1.-coeff + yoff,
+    coeff + xoff,  coeff + yoff,
+
+]), gl.STATIC_DRAW);
+
 
 (tiles as typeof tiles | (() => any)[])[(Symbol as any).asyncIterator] = async function*() {
   
   for( let [ idx, tile ] of tiles.entries() ) {
-    
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, tileBuffer);
+    gl.vertexAttribPointer(positionLoc, 2, gl.FLOAT, false, 0, 0);
+    gl.enableVertexAttribArray(positionLoc);
     // const positionBuffer = gl.createBuffer();
     // gl.bindBuffer(gl.ARRAY_BUFFER, positionBuffer);
   
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(tile), gl.STATIC_DRAW);
     
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
-    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array([0, 1, 2, 0, 2, 3]), gl.STATIC_DRAW);
+    // gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array([0, 1, 2, 0, 2, 3]), gl.STATIC_DRAW);
     
-    // Bind position buffer and set up attribute pointer
-    gl.bindBuffer(gl.ARRAY_BUFFER, positionBuffer);
-    gl.enableVertexAttribArray(positionLoc);
-    gl.vertexAttribPointer(positionLoc, 2, gl.FLOAT, false, 0, 0);
-    
-    
-    let framebuffer1 = createFramebuffer(1, gl, w, h, [0, 0, 0, 1 ]);
-    let framebuffer2 = createFramebuffer(2, gl, w, h/1., [0, 0, 0, 1]);
-    
-    let maxf = 128   
+  
     await new Promise( resolve => {
       const compute = ( i: number, maxf: number ) => {
-  
+
         if( i >= maxf ) {
-          
-          const coeff = 1.;
-          const xoff = 0
-          const yoff = 0
+            
+        gl.bindBuffer( gl.ARRAY_BUFFER, fullBuffer )
+        gl.vertexAttribPointer(pass_positionLoc, 2, gl.FLOAT, false, 0, 0);
+        gl.enableVertexAttribArray(pass_positionLoc);
+        //   const coeff = 1.;
+        //   const xoff = 0
+        //   const yoff = 0
 
-          gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
-              // Front face
-              1.-coeff + xoff, 1.-coeff + yoff,
-              coeff + xoff, 1.-coeff + yoff,
-              1.-coeff + xoff,  coeff + yoff,
-              1.-coeff + xoff,  coeff + yoff,
-              coeff + xoff, 1.-coeff + yoff,
-              coeff + xoff,  coeff + yoff,
+        //   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
+        //       // Front face
+        //       1.-coeff + xoff, 1.-coeff + yoff,
+        //       coeff + xoff, 1.-coeff + yoff,
+        //       1.-coeff + xoff,  coeff + yoff,
+        //       1.-coeff + xoff,  coeff + yoff,
+        //       coeff + xoff, 1.-coeff + yoff,
+        //       coeff + xoff,  coeff + yoff,
 
-          ]), gl.STATIC_DRAW);
+        //   ]), gl.STATIC_DRAW);
 
           gl.enable(gl.BLEND);
           gl.blendFunc(gl.ONE, gl.ONE);
@@ -886,7 +1035,7 @@ let framebuffer3 = createFramebuffer(3, gl, w, h, [0, 0, 0, 0 ]);
           gl.uniform1i(pass_texLoc, 0);
           
           // Draw the triangles, adding the new data to the existing framebuffer3 data
-          gl.drawArrays(gl.TRIANGLES, 0, tile.length);
+          gl.drawArrays(gl.TRIANGLES, 0, tile.length / 2);
           
           // Unbind the framebuffer
           gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -894,10 +1043,26 @@ let framebuffer3 = createFramebuffer(3, gl, w, h, [0, 0, 0, 0 ]);
           // Disable blending if you don't need it afterward
           gl.disable(gl.BLEND);
 
-          gl.deleteTexture( framebuffer1.texture )
-          gl.deleteTexture( framebuffer2.texture )
-          gl.deleteFramebuffer( framebuffer1.fbo )
-          gl.deleteFramebuffer( framebuffer2.fbo )
+        //   gl.deleteTexture( framebuffer1.texture )
+        //   gl.deleteTexture( framebuffer2.texture )
+        //   gl.deleteFramebuffer( framebuffer1.fbo )
+        //   gl.deleteFramebuffer( framebuffer2.fbo )
+
+        gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer1.fbo);
+        gl.viewport(0, 0, w, h);
+        gl.clearColor(0, 0, 0, 1);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+
+        gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer2.fbo);
+        gl.clearColor(0, 0, 0, 1);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+
+        let err = gl.getError();
+        if (err !== gl.NO_ERROR) {
+            console.log("GL error:", err.toString(16));
+        }
 
           resolve( 0 )
           return 
@@ -922,17 +1087,40 @@ let framebuffer3 = createFramebuffer(3, gl, w, h, [0, 0, 0, 0 ]);
         gl.uniform1f( maxfLoc, maxf )
         
         // gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
+        gl.drawArrays(gl.TRIANGLES, 0, (tile as any).length / 2);
+        const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+        // const status = gl.clientWaitSync(fence, 0, 0);
+
+        function checkFence() {
+            const status = gl.clientWaitSync(fence!, 0, 0);
+
+            if (status === gl.TIMEOUT_EXPIRED) {
+                requestAnimationFrame(checkFence);
+                return;
+            } else {
+        // console.log( gl.isSync( fence ) )
+
+                let err = gl.getError();
+                if (err !== gl.NO_ERROR) {
+                    console.log("GL error:", err.toString(16));
+                }
+
+                // gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+            
+                const temp = framebuffer1;
+                framebuffer1 = framebuffer2;
+                framebuffer2 = temp;
+            
+                // }
         
-        gl.drawArrays(gl.TRIANGLES, 0, (tile as any).length);
-        gl.bindFramebuffer(gl.FRAMEBUFFER, null)
-      
-        const temp = framebuffer1;
-        framebuffer1 = framebuffer2;
-        framebuffer2 = temp;
-      
-        // }
-  
-        requestAnimationFrame(() => compute(i + 1, maxf))
+                requestAnimationFrame(() => compute(i + 1, maxf))
+                return
+            }
+        }
+
+        checkFence()
+
+
       }
   
       compute( 1, maxf )

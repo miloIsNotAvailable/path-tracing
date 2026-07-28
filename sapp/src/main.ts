@@ -214,6 +214,16 @@ vec3 rotY( vec3 v, float angle ) {
     return v * rotY;
 }
 
+vec3 rotX( vec3 v, float angle ) {
+    float theta =angle;
+    mat3 rotX = mat3( 1., 0., 0., 
+                      0., cos(theta), -sin(theta),
+                     0., sin(theta), cos(theta)
+                    );
+    
+    return v * rotX;
+}
+
 float mandelbulb( vec3 p )
 {
     vec3 w = p;
@@ -343,9 +353,112 @@ float mandelbrot( vec3 p ) {
     
  }
 
-float radius = .2;
-vec3 lightPos = (vec3(0., 4.2, 1.) );
-vec3 Le = vec3( 1. ) * 95.;
+ float opSmoothUnion( float a, float b, float k )
+{
+    k *= 4.0;
+    float h = max(k-abs(a-b),0.0);
+    return min(a, b) - h*h*0.25/k;
+}
+
+float opSubtraction( float a, float b )
+{
+    return max(-a,b);
+}
+
+float opSmoothIntersection( float a, float b, float k )
+{
+    return -opSmoothUnion(-a,-b,k);
+
+    // k *= 4.0;
+    // float h = max(k-abs(a-b),0.0);
+    // return max(a, b) + h*h*0.25/k;
+}
+
+mat2 rotate (float angle) {
+  float s = sin (angle);
+  float c = cos (angle);
+
+  return mat2 (c, -s, s, c);
+}
+
+float sierpinski3 (vec3 z) {
+    float iterations = 7.0;
+    float Scale = 3.0;
+    vec3 Offset = 2. * vec3( 1. );
+    float i = 0.0;
+
+    float d = sdBox( z, vec3(2.) );
+
+    float bailout = 3000.0;
+
+    float r = length (z);
+    int n = 0;
+
+    // z = rotY( z, PI / 3. );
+
+    while (n < int (iterations)) {
+
+        // z.yx *= rotate(PI/3.0);
+
+        float e = sdBox( z, Offset ) * pow (Scale, -float (n));
+        // float e = (length(z) - 2.) * pow (Scale, -float (n));
+
+        // d = opSmoothSubtraction( d, e, .04 / Scale );
+        // // d = opSmoothUnion( e, d, .03 * pow (Scale, -float (n)));
+        d = max( e, d );
+
+        z.x = abs (z.x);
+        z.y = abs (z.y);
+        z.z = abs (z.z);
+
+        if (z.x - z.y < 0.0) z.xy = z.yx; // fold 1
+        if (z.x - z.z < 0.0) z.xz = z.zx; // fold 2
+        if (z.y - z.z < 0.0) z.zy = z.yz; // fold 3
+
+        // z.yz *= rotate(PI/3.0);
+        // z.xz *= rotate(PI/3.0);
+
+        z.x = z.x * Scale - Offset.x * (Scale - 1.0);
+        z.y = z.y * Scale - Offset.y * (Scale - 1.0);
+        z.z = z.z * Scale;
+
+        if (z.z > 0.5 * Offset.z * (Scale - 1.0)) {
+        z.z -= Offset.z * (Scale - 1.0);
+        }
+
+        r = length (z);
+        z = rotZ( z, PI / 3. );
+        z = rotY( z, PI / 3. );
+        // z = rotX( z, PI / 3. );
+
+        n++;
+    }
+
+
+    return d;
+}
+
+struct Light {
+    float radius;
+    // float pdf_area;
+    vec3 pos;
+    vec3 Le;
+};
+
+const int n_lights = 3;
+
+Light lights[n_lights] = Light[n_lights](
+    // key 
+    Light( .5, vec3( -3., 4.5, 3.5 ), vec3( 1. ) * 20. ),
+    // fill
+    Light( .5, vec3( 3., 2., 3.5 ), vec3( .8, 1., 1. ) * 5. ),
+    // rim
+    Light( .5, vec3( 0., 4.5, -1.5 ), vec3( 1. ) * 15. )
+);
+
+// float radius = .2;
+// vec3 lightPos = (vec3(0., 2.5, 1.3) );
+// vec3 Le = vec3( 1. ) * 75.;
 
 SDFResult sceneSDF( vec3 p ) {
     // float theta =.3;
@@ -364,10 +477,12 @@ SDFResult sceneSDF( vec3 p ) {
     // SDFResult obj3 = SDFResult(length(p + vec3(-1.7, -2.2, -.3)) - 0.6, vec3(0.), 3.); // red sphere
     // SDFResult obj4 = SDFResult(sdBox( p + vec3(0., -2.9, -2.), vec3( .75, 0.01, .75 ) ),  vec3(1., .8, .6) , 4.); 
     // SDFResult obj4 = SDFResult(length( p + vec3(1.1, -3., -13.) )-1.,  vec3(1., .8, .6) , 4.); 
-    // SDFResult obj5 = SDFResult(mandelbulb( .6*rotY(p, 0.3) + vec3(-0.4, -.6, -1.) ) ,  vec3(1., 0.8, 0.8), 1.); 
-    // SDFResult obj5 = SDFResult(menger( .6*rotY(p, 0.3) + vec3(-0.4, -.45, -1.) ).x ,  vec3(1., 0.1, 0.1), 1.); 
+    
+    SDFResult obj5 = SDFResult(mandelbulb( .6*rotY(p, 0.3) + vec3(-0.4, -.6, -1.) ) ,  vec3(1., 0.8, 0.8), 1.); 
+    // SDFResult obj5 = SDFResult(menger( .6*rotY(p, 0.3) + vec3(-0.4, -.45, -1.) ).x ,  vec3(1.), 1.); 
+    // SDFResult obj5 = SDFResult(sierpinski3( 2. * (p + vec3( 0., -1., 0. )) ) / 2. ,  vec3(1.0, 0.65, 0.5), 1.); 
 
-    SDFResult obj6 = SDFResult(mandelbrot( rotY(.7*p, -0.) + vec3(-0.3, -1., -1.) ) ,  vec3(1.), 1.); 
+    // SDFResult obj6 = SDFResult(mandelbrot( rotY(.7*p, -0.) + vec3(-0.3, -1., -1.) ) ,  vec3(1.), 1.); 
     
     SDFResult obj1 = SDFResult(
         sdBox(
@@ -387,11 +502,11 @@ SDFResult sceneSDF( vec3 p ) {
         1.
     );
     
-    SDFResult light = SDFResult(
-        length(p - lightPos) - (radius-EPSILON),
-        Le,
-        4.
-    );
+    // SDFResult light = SDFResult(
+    //     length(p - lightPos) - (radius-EPSILON),
+    //     Le,
+    //     4.
+    // );
     
     // === Walls and floor ===
     SDFResult floor = SDFResult(
@@ -413,6 +528,12 @@ SDFResult sceneSDF( vec3 p ) {
         1.
     );
 
+    SDFResult frontWall = SDFResult(
+        sdBox(p + vec3(0.,0.,-5.), vec3(5.,5.3,0.05)),
+        vec3(0.7, 1., .4),
+        1.
+    );
+
     // left wall
     SDFResult leftWall = SDFResult(
         sdBox(p + vec3(5.,0.,0.), vec3(0.05,5.3,5.)),
@@ -423,13 +544,27 @@ SDFResult sceneSDF( vec3 p ) {
     // right wall
     SDFResult rightWall = SDFResult(
         sdBox(p + vec3(-5.,0.,0.), vec3(0.05,5.3,5.)),
-        vec3(0., 0.0, 1.),
+        vec3(0., 0., 1.),
         1.
     );
 
-    SDFResult res = obj6;
+    SDFResult res = obj5;
     // if (obj7.d < res.d) res = obj7;
     // if (light.d < res.d) res = light;
+
+    for( int i = 0; i < n_lights; i ++ ) {
+    
+        Light l = lights[ i ];
+
+        SDFResult light = SDFResult(
+            length(p - l.pos) - (l.radius-EPSILON),
+            l.Le,
+            4. + float(i)
+        );
+
+        if (light.d < res.d) res = light;
+    }
+
     // if (obj4.d < res.d) res = obj4;
     
     if (floor.d < res.d) res = floor;
@@ -605,6 +740,15 @@ vec3 rendererCalculateColor( vec3 ro, vec3 rd,float sa, float frame, vec3 eye )
     for (int i = 0; i < maxBounces; i++) {
         rd = normalize(rd);
         SDFResult hit = march(EPSILON, 128.000, ro, rd);
+
+        float seed = sa + float(i) * 17.0 + frame * 1000.0;
+        
+        float r = clamp(hash21( gl_FragCoord.xy + vec2(seed * 52.4, seed *  85.5 )), 0.0, 0.999999);
+        int lightInd = int(r * float(n_lights));
+
+        // int lightInd = int( float(n_lights) *  );
+        Light light = lights[ lightInd ];
+
         if (hit.d < 0.) {
             // if( i==0 ) return mix( 0.1*vec3(0.8,0.9,1.0), vec3(0.6, 0.8, 0.9), smoothstep(0.05,0.1,rd.y) );
             col+=vec3(0.);
@@ -612,19 +756,26 @@ vec3 rendererCalculateColor( vec3 ro, vec3 rd,float sa, float frame, vec3 eye )
             
         }
         
-        if (hit.d >= 128.0) {
-            vec3 skyCol =vec3(10.); // or vec3(0.7, 0.9, 1.0) for a simple gradient
-            if (i == 0) {
-                return skyCol;
-            } else {
-                // col += throughput * skyCol;
-                return vec3(0., 1., 0.);
-            }
-        }
-        // if (hit.matID == 4.) {
-        //     col += throughput * Le;
-        //     return col;
+        // if (hit.d >= 128.0) {
+        //     vec3 skyCol =vec3(10.); // or vec3(0.7, 0.9, 1.0) for a simple gradient
+        //     if (i == 0) {
+        //         return skyCol;
+        //     } else {
+        //         // col += throughput * skyCol;
+        //         return vec3(0., 1., 0.);
+        //     }
         // }
+
+        if (hit.matID == 4.) {
+            if (i == 0) {
+                for( int n = 0; n < n_lights; n ++ ) {
+                    col += throughput * lights[n].Le;
+                }
+            }
+            
+            break;
+        }
+
         vec3 pos = ro + rd * (hit.d);
         vec3 nor = estimateNormal(pos);
             
@@ -633,8 +784,7 @@ vec3 rendererCalculateColor( vec3 ro, vec3 rd,float sa, float frame, vec3 eye )
         if( frontFace ) nor=-nor;
             
         // if(length(nor) < 1e-5) return vec3(0., 1., 0.);
-        float seed = sa + float(i) * 17.0 + frame * 1000.0;
-        
+
         vec2 z = hash22(gl_FragCoord.xy + vec2(seed * 78.4, seed *  25.5 ));
         // float z1 = rand(sa);
         // float z2 = rand(sa)
@@ -644,8 +794,8 @@ vec3 rendererCalculateColor( vec3 ro, vec3 rd,float sa, float frame, vec3 eye )
         float rndX = sqrt( 1. - rndZ * rndZ ) * cos( rndTheta );
         float rndY = sqrt( 1. - rndZ * rndZ ) * sin( rndTheta );
         
-        vec3 rndPoint = lightPos + radius * vec3( rndX, rndY, rndZ );
-        vec3 normal = normalize( rndPoint - lightPos );
+        vec3 rndPoint = light.pos + light.radius * vec3( rndX, rndY, rndZ );
+        vec3 normal = normalize( rndPoint - light.pos );
 
         vec3 lDir = rndPoint - pos;
         vec3 liray = normalize( lDir );
@@ -665,14 +815,14 @@ shadow.d < sqrt(dist2) - EPSILON;
         float cosTheta = max(dot(nor, liray), 0.);
         if (cosTheta <= 0.) continue;
 
-        float pdf_area = 1. / (4. * PI * radius * radius);
-        float pdf_omega = pdf_area * dist2 / cosThetaL;
-        vec3 Li = (1. - float(occluded)) * Le * cosThetaL / pdf_omega;
+        float pdf_area = 1. / (4. * PI * light.radius * light.radius);
+        float pdf_omega = (1.0 / float(n_lights)) * pdf_area * dist2 / cosThetaL;
+        vec3 Li =(1. - float(occluded)) * light.Le * cosThetaL / pdf_omega;
 
         float pdf = cosTheta / PI; 
 
         // col += Li * throughput * albedo * cosTheta;
-        col += PowerHeuristic( 1., pdf_omega, 1., pdf ) * throughput * albedo * Li * cosTheta;
+        col += PowerHeuristic( 1., pdf_omega, 1., pdf ) * throughput * albedo * cosTheta * Li;
 
         vec3 bounceDir = RandomUnitVectorInHemisphereOf( nor, 
                                                          hash22( 
@@ -680,38 +830,51 @@ shadow.d < sqrt(dist2) - EPSILON;
                                                          ) 
                                                        );
         SDFResult aHit = march( EPSILON, 128., pos + nor * EPSILON, bounceDir );
-        bool aShadow = aHit.matID == 4.;
+        bool aShadow = aHit.matID >= 4.;
 
         // if( cosTheta <= 0. ) continue;
 
         if( aShadow ) {
+            Light light = lights[ int(aHit.matID - 4.) ];
             vec3 lightPoint = pos + bounceDir * aHit.d;
 
-            vec3 lightNormal = normalize(lightPoint - lightPos);
+            vec3 lightNormal = normalize(lightPoint - light.pos);
             float lightDist2 = dot(lightPoint - pos, lightPoint - pos);
 
+            pdf_area = 1. / (4. * PI * light.radius * light.radius);
             cosTheta = max(dot(nor, bounceDir), 0.0);
+            
+            if( cosTheta <= 0. ) continue;
             pdf = cosTheta / (PI);
 
-            if( cosTheta <= 0. ) continue;
-
             cosThetaL = max(dot(lightNormal, -bounceDir),0.0);
-            pdf_omega = pdf_area * lightDist2 / cosThetaL; 
-
             if( cosThetaL <= 0. ) continue;
-            col += PowerHeuristic( 1., pdf, 1., pdf_omega ) * throughput * albedo * cosTheta * Le / pdf;
+            
+            pdf_omega = (1.0 / float(n_lights)) * pdf_area * lightDist2 / cosThetaL; 
+
+            col += PowerHeuristic( 1., pdf, 1., pdf_omega ) * throughput * albedo * light.Le / pdf;
         }
         // col *= throughput;
 
         throughput *= albedo * cosTheta / pdf;
 
+        if (i > 3) {
+            float p = clamp(
+                max(throughput.r, max(throughput.g, throughput.b)),
+                0.05,
+                0.95
+            ); 
+
+            if (hash21(gl_FragCoord.xy + vec2(seed * 56.6, seed * 89.3) ) > p)
+                break;
+
+            throughput /= p;
+        }
+
         rd = bounceDir; 
         ro = pos + nor * EPSILON;
 
-        // else if (hit.matID == 4.) {
-        //     col += throughput * Le;
-        //     return col;
-        // }
+        // else 
 //         else if( hit.matID==2. ) {
 //             float ior = 1.5;
 //             float F0 = pow((1.0 - ior) / (1.0 + ior), 2.0);
@@ -827,7 +990,7 @@ Lens thinLensRay( float apertureSize, vec2 st, vec3 eye, vec3 center, float fram
     
     vec3 n = normalize(eye-center);
     vec3 sensor = center + n * 1.5;
-	vec3 focalPlane =  center + n * 2.9;
+	vec3 focalPlane =  center + n * 3.9;
     
     vec3 worldUp = vec3( 0., -1., 0. );
     vec3 right = normalize(cross(center - eye, worldUp ));
@@ -860,9 +1023,9 @@ Lens thinLensRay( float apertureSize, vec2 st, vec3 eye, vec3 center, float fram
 void main() {
     vec2 st = gl_FragCoord.xy / resolution.xy;
     st -= .5;
-    vec3 eye = vec3(-0., 1.5, 0.);
+    vec3 eye = vec3(0., 1.5, 0.0);
     // vec3 center = vec3(-1.6, -.8, 1.);
-	vec3 center = vec3(-0.0,2.,7.50);
+	vec3 center = vec3(0.0,3.,5.50);
 
     vec3 viewDir = rayDirection(5., resolution / 6., gl_FragCoord.xy);
     // vec3 eye = vec3(2.2, 2.1, 20.);
@@ -915,10 +1078,10 @@ const pass_texLoc = gl.getUniformLocation(pass, 'uTexCoord');
 const pass_resLoc = gl.getUniformLocation(pass, 'resolution');
 const pass_positionLoc = gl.getAttribLocation(pass, 'aPosition');
 
-const w = 1600 
-const h = 1600
-let maxf = 256
-let n_tiles = 9 * 9 // sqrt must be an integer
+const w = 600 
+const h = 600
+let maxf = 1024 
+let n_tiles = 10 * 10 // sqrt must be an integer
 
 canvas.width = w;
 canvas.height = h;
@@ -985,6 +1148,8 @@ gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
   
   for( let [ idx, tile ] of tiles.entries() ) {
 
+    let time = Date.now()
+
     gl.bindBuffer(gl.ARRAY_BUFFER, tileBuffer);
     gl.vertexAttribPointer(positionLoc, 2, gl.FLOAT, false, 0, 0);
     gl.enableVertexAttribArray(positionLoc);
@@ -1000,10 +1165,18 @@ gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
       const compute = ( i: number, maxf: number ) => {
 
         if( i >= maxf ) {
-            
-        gl.bindBuffer( gl.ARRAY_BUFFER, fullBuffer )
-        gl.vertexAttribPointer(pass_positionLoc, 2, gl.FLOAT, false, 0, 0);
-        gl.enableVertexAttribArray(pass_positionLoc);
+
+            const elapsed = Date.now() - time;
+
+            const minutes = Math.floor(elapsed / 60000);
+            const seconds = Math.floor((elapsed % 60000) / 1000);
+
+            const text = `${minutes}m ${seconds}s`;
+            console.log( "done with tile: " + idx + " in: " + text )
+
+            gl.bindBuffer( gl.ARRAY_BUFFER, fullBuffer )
+            gl.vertexAttribPointer(pass_positionLoc, 2, gl.FLOAT, false, 0, 0);
+            gl.enableVertexAttribArray(pass_positionLoc);
         //   const coeff = 1.;
         //   const xoff = 0
         //   const yoff = 0
@@ -1125,7 +1298,9 @@ gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
   
       compute( 1, maxf )
   
-      console.log( "done with tile: " + idx )
+    //   let elapsed = (Date.now() - time)
+    //   let eta = elapsed / 1000
+    //   console.log( "done with tile: " + idx + " in: " + eta.toFixed(2) )
   
     } )
     yield framebuffer2;
